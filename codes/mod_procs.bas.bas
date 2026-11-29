@@ -372,4 +372,12 @@ Public Sub LNS_ShowText2HtmlForm(control As IRibbonControl)
     
     ' Display the form
     frm_text_to_html.Show
+End Sub
+
+' ==============================================================================
+' Purpose: Ribbon entry point to convert LNF_FT_* formula generators in the
+'          current selection into their generated native Excel formulas.
+' ==============================================================================
+Public Sub LNS_MaterializeLNFFormulas(control As IRibbonControl)
+    MaterializeLNFFormulasInSelection
 End Sub

@@ -1202,4 +1202,100 @@ End Function
 '|                                                          |
 '|                        <-- SECTION END -->               |
 '|                                                          |
-'+==========================================================+
+'+==========================================================+
+
+
+' ==============================================================================
+' Purpose: Scans the selected range for cells whose formula starts with
+'          "=LNF_FT_" (case-insensitive) and replaces the UDF call with the
+'          evaluated formula text (e.g. "=IF(...)").
+' ==============================================================================
+Public Sub MaterializeLNFFormulasInSelection()
+    Dim rngFormulas As Range
+    Dim cell As Range
+    Dim fmlaText As String
+    Dim bodyText As String
+    Dim evalVal As Variant
+    Dim generatedFormula As String
+    Dim convertedCount As Long
+    Dim skippedCount As Long
+    Dim prevCalc As XlCalculation
+
+    ' 1. Validate active workbook and range selection
+    If ActiveWorkbook Is Nothing Then Exit Sub
+
+    If TypeName(Selection) <> "Range" Then
+        MsgBox "Please select a range first.", vbExclamation, "LnAddinPro"
+        Exit Sub
+    End If
+
+    ' 2. Narrow down to formula cells only
+    On Error Resume Next
+    If Selection.Cells.CountLarge = 1 Then
+        If Selection.HasFormula Then Set rngFormulas = Selection
+    Else
+        Set rngFormulas = Selection.SpecialCells(xlCellTypeFormulas)
+    End If
+    On Error GoTo 0
+
+    If rngFormulas Is Nothing Then
+        MsgBox "No formulas found in the selected range.", vbInformation, "LnAddinPro"
+        Exit Sub
+    End If
+
+    ' 3. Batch convert matching =LNF_FT_* cells
+    prevCalc = Application.Calculation
+    On Error GoTo ErrHandler
+    Application.ScreenUpdating = False
+    Application.Calculation = xlCalculationManual
+
+    convertedCount = 0
+    skippedCount = 0
+
+    For Each cell In rngFormulas.Cells
+        fmlaText = Trim$(cell.Formula)
+
+        ' Strip leading "=" and check if formula starts with "LNF_FT_"
+        If Left$(fmlaText, 1) = "=" Then
+            bodyText = LTrim$(Mid$(fmlaText, 2))
+            If StrComp(Left$(bodyText, 7), "LNF_FT_", vbTextCompare) = 0 Then
+                evalVal = cell.Value
+
+                ' Ensure evaluated result is a valid formula string starting with "="
+                If Not IsError(evalVal) And VarType(evalVal) = vbString Then
+                    generatedFormula = Trim$(CStr(evalVal))
+                    If Left$(generatedFormula, 1) = "=" Then
+                        cell.Formula = generatedFormula
+                        convertedCount = convertedCount + 1
+                    Else
+                        skippedCount = skippedCount + 1
+                    End If
+                Else
+                    skippedCount = skippedCount + 1
+                End If
+            End If
+        End If
+    Next cell
+
+ExitHandler:
+    Application.Calculation = prevCalc
+    Application.ScreenUpdating = True
+
+    ' 4. Report summary
+    If convertedCount = 0 And skippedCount = 0 Then
+        MsgBox "No '=LNF_FT_...' formulas found in the selected range.", vbInformation, "LnAddinPro"
+    ElseIf skippedCount > 0 Then
+        MsgBox "Converted " & convertedCount & " formula(s) to native Excel formulas." & vbCrLf & _
+               "Skipped " & skippedCount & " cell(s) due to error or invalid formula text.", _
+               vbExclamation, "LnAddinPro"
+    Else
+        MsgBox "Successfully converted " & convertedCount & " formula(s) to native Excel formulas.", _
+               vbInformation, "LnAddinPro"
+    End If
+    Exit Sub
+
+ErrHandler:
+    Application.Calculation = prevCalc
+    Application.ScreenUpdating = True
+    MsgBox "Error converting LNF_FT_ formulas: " & Err.Description, vbCritical, "LnAddinPro"
+End Sub

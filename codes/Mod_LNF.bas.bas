@@ -130,40 +130,40 @@ Public Sub Register_LNF_Functions()
     ' --- 8. LNF_FT_SPN ---
     Application.MacroOptions _
         Macro:="LNF_FT_SPN", _
-        Description:="Generates a short part number (SPN) formula: 11 chars for OLD format, 8 chars for NEW format.", _
+        Description:="Generates a short part number (SPN) formula: 11 chars if chars 6-8 are ""A01"" (OLD), 8 chars otherwise (NEW).", _
         category:=categoryName, _
         ArgumentDescriptions:=Array( _
             "tgCell: The cell holding the full part number.", _
             "rowAbs: (Optional) True to freeze the row. Default is False.", _
             "colAbs: (Optional) True to freeze the column. Default is False." _
         )
-
+    
     ' --- 9. LNF_FT_SPN2 ---
     Application.MacroOptions _
         Macro:="LNF_FT_SPN2", _
-        Description:="Generates a short part number (SPN2) formula: 12 chars for OLD format, 9 chars for NEW format.", _
+        Description:="Generates a short part number (SPN2) formula: 12 chars if chars 6-8 are ""A01"" (OLD), 9 chars otherwise (NEW).", _
         category:=categoryName, _
         ArgumentDescriptions:=Array( _
             "tgCell: The cell holding the full part number.", _
             "rowAbs: (Optional) True to freeze the row. Default is False.", _
             "colAbs: (Optional) True to freeze the column. Default is False." _
         )
-
+    
     ' --- 10. LNF_FT_SPN3 ---
     Application.MacroOptions _
         Macro:="LNF_FT_SPN3", _
-        Description:="Generates a short part number (SPN3) formula: 13 chars for OLD format, 11 chars for NEW format.", _
+        Description:="Generates a short part number (SPN3) formula: 13 chars if chars 6-8 are ""A01"" (OLD), 11 chars otherwise (NEW).", _
         category:=categoryName, _
         ArgumentDescriptions:=Array( _
             "tgCell: The cell holding the full part number.", _
             "rowAbs: (Optional) True to freeze the row. Default is False.", _
             "colAbs: (Optional) True to freeze the column. Default is False." _
         )
-
+    
     ' --- 11. LNF_FT_VER3 ---
     Application.MacroOptions _
         Macro:="LNF_FT_VER3", _
-        Description:="Generates a version suffix (VER3) formula: last 2 chars for OLD format, last 4 chars for NEW format.", _
+        Description:="Generates a version suffix (VER3) formula: last 2 chars if chars 6-8 are ""A01"" (OLD), last 4 chars otherwise (NEW).", _
         category:=categoryName, _
         ArgumentDescriptions:=Array( _
             "tgCell: The cell holding the full part number.", _
@@ -483,9 +483,9 @@ End Function
 ' Purpose: Generate the formula text for a SHORT PART NUMBER (SPN).
 '
 ' Logic:
-'   - Inspect characters 2, 3 and 4 of the target cell.
-'   - If ALL THREE are digits -> OLD part-number format -> LEFT(tg, 11).
-'   - Otherwise               -> NEW format             -> LEFT(tg, 8).
+'   - Inspect characters 6, 7 and 8 (MID(tg, 6, 3)) of the target cell.
+'   - If equal to "A01" -> OLD part-number format -> LEFT(tg, 11).
+'   - Otherwise          -> NEW format             -> LEFT(tg, 8).
 '
 ' Address control:
 '   - The sheet name is ALWAYS included (External:=True).
@@ -498,15 +498,14 @@ End Function
 '
 ' Note:
 '   - Returns FORMULA TEXT starting with "=".
-'   - COUNT(--MID(...,{2,3,4},1)) = 3 means chars 2,3,4 are all digits.
-'     Empty / short strings produce #VALUE! and are NOT counted, so they
-'     fall to the 8-character branch.
+'   - Empty / short strings (< 6 chars) yield "" for MID(...,6,3), so they
+'     fall to the 8-character (NEW) branch.
 '
 ' @param tgCell  The cell holding the full part number.
 ' @param rowAbs  Freeze the row?    (default False)
 ' @param colAbs  Freeze the column? (default False)
 ' @return        Formula text, e.g.
-'                =IF(COUNT(--MID('Data'!G56,{2,3,4},1))=3,LEFT('Data'!G56,11),LEFT('Data'!G56,8))
+'                =IF(MID('Data'!G56,6,3)="A01",LEFT('Data'!G56,11),LEFT('Data'!G56,8))
 ' ==============================================================================
 Public Function LNF_FT_SPN( _
     ByRef tgCell As Range, _
@@ -516,17 +515,12 @@ Public Function LNF_FT_SPN( _
 
     Dim addr As String
 
-    ' Build the address with the requested row/column freezing.
-    ' External:=True always includes the sheet name ('SheetName'!G56).
     addr = tgCell.Address(RowAbsolute:=rowAbs, _
                           ColumnAbsolute:=colAbs, _
                           ReferenceStyle:=xlA1, _
                           External:=True)
 
-    ' SPN formula:
-    '   chars 2,3,4 all digits -> OLD format -> first 11 chars
-    '   otherwise               -> NEW format -> first 8 chars
-    LNF_FT_SPN = "=IF(COUNT(--MID(" & addr & ",{2,3,4},1))=3," & _
+    LNF_FT_SPN = "=IF(UPPER(MID(" & addr & ",6,3))=""A01""," & _
                  "LEFT(" & addr & ",11)," & _
                  "LEFT(" & addr & ",8))"
 
@@ -535,8 +529,8 @@ End Function
 
 ' ==============================================================================
 ' Shared format test:
-'   characters 2,3,4 of tgCell are ALL digits  -> OLD part-number format
-'   otherwise                                   -> NEW part-number format
+'   MID(tgCell, 6, 3) = "A01"  -> OLD part-number format
+'   otherwise                  -> NEW part-number format
 '
 ' Counts used by each function:
 '   SPN   : OLD = 11 , NEW = 8     (already defined above)
@@ -554,14 +548,14 @@ End Function
 ' ==============================================================================
 ' UDF: LNF_FT_SPN2
 ' Purpose: Short part number, variant 2.
-'   OLD format (chars 2,3,4 all digits) -> first 12 characters.
-'   NEW format                          -> first  9 characters.
+'   OLD format (MID(tg, 6, 3) = "A01") -> first 12 characters.
+'   NEW format                         -> first  9 characters.
 '
 ' @param tgCell  The cell holding the full part number.
 ' @param rowAbs  Freeze the row?    (default False)
 ' @param colAbs  Freeze the column? (default False)
 ' @return        Formula text, e.g.
-'                =IF(COUNT(--MID('Data'!G56,{2,3,4},1))=3,LEFT('Data'!G56,12),LEFT('Data'!G56,9))
+'                =IF(MID('Data'!G56,6,3)="A01",LEFT('Data'!G56,12),LEFT('Data'!G56,9))
 ' ==============================================================================
 Public Function LNF_FT_SPN2( _
     ByRef tgCell As Range, _
@@ -576,7 +570,7 @@ Public Function LNF_FT_SPN2( _
                           ReferenceStyle:=xlA1, _
                           External:=True)
 
-    LNF_FT_SPN2 = "=IF(COUNT(--MID(" & addr & ",{2,3,4},1))=3," & _
+    LNF_FT_SPN2 = "=IF(UPPER(MID(" & addr & ",6,3))=""A01""," & _
                   "LEFT(" & addr & ",12)," & _
                   "LEFT(" & addr & ",9))"
 
@@ -586,14 +580,14 @@ End Function
 ' ==============================================================================
 ' UDF: LNF_FT_SPN3
 ' Purpose: Short part number, variant 3.
-'   OLD format (chars 2,3,4 all digits) -> first 13 characters.
-'   NEW format                          -> first 11 characters.
+'   OLD format (MID(tg, 6, 3) = "A01") -> first 13 characters.
+'   NEW format                         -> first 11 characters.
 '
 ' @param tgCell  The cell holding the full part number.
 ' @param rowAbs  Freeze the row?    (default False)
 ' @param colAbs  Freeze the column? (default False)
 ' @return        Formula text, e.g.
-'                =IF(COUNT(--MID('Data'!G56,{2,3,4},1))=3,LEFT('Data'!G56,13),LEFT('Data'!G56,11))
+'                =IF(MID('Data'!G56,6,3)="A01",LEFT('Data'!G56,13),LEFT('Data'!G56,11))
 ' ==============================================================================
 Public Function LNF_FT_SPN3( _
     ByRef tgCell As Range, _
@@ -608,7 +602,7 @@ Public Function LNF_FT_SPN3( _
                           ReferenceStyle:=xlA1, _
                           External:=True)
 
-    LNF_FT_SPN3 = "=IF(COUNT(--MID(" & addr & ",{2,3,4},1))=3," & _
+    LNF_FT_SPN3 = "=IF(UPPER(MID(" & addr & ",6,3))=""A01""," & _
                   "LEFT(" & addr & ",13)," & _
                   "LEFT(" & addr & ",11))"
 
@@ -618,20 +612,20 @@ End Function
 ' ==============================================================================
 ' UDF: LNF_FT_VER3
 ' Purpose: Version suffix, variant 3.
-'   OLD format (chars 2,3,4 all digits) -> RIGHT 2 characters.
-'   NEW format                          -> RIGHT 4 characters.
+'   OLD format (MID(tg, 6, 3) = "A01") -> RIGHT 2 characters.
+'   NEW format                         -> RIGHT 4 characters.
 '
 ' Note:
 '   - Uses RIGHT() instead of LEFT() because this variant takes the
 '     tail of the part number.
-'   - Empty / short strings produce #VALUE! in the MID test and are
-'     NOT counted, so they fall to the NEW (right 4) branch.
+'   - Empty / short strings (< 6 chars) yield "" in MID(...,6,3), so they
+'     fall to the NEW (right 4) branch.
 '
 ' @param tgCell  The cell holding the full part number.
 ' @param rowAbs  Freeze the row?    (default False)
 ' @param colAbs  Freeze the column? (default False)
 ' @return        Formula text, e.g.
-'                =IF(COUNT(--MID('Data'!G56,{2,3,4},1))=3,RIGHT('Data'!G56,2),RIGHT('Data'!G56,4))
+'                =IF(MID('Data'!G56,6,3)="A01",RIGHT('Data'!G56,2),RIGHT('Data'!G56,4))
 ' ==============================================================================
 Public Function LNF_FT_VER3( _
     ByRef tgCell As Range, _
@@ -646,7 +640,7 @@ Public Function LNF_FT_VER3( _
                           ReferenceStyle:=xlA1, _
                           External:=True)
 
-    LNF_FT_VER3 = "=IF(COUNT(--MID(" & addr & ",{2,3,4},1))=3," & _
+    LNF_FT_VER3 = "=IF(UPPER(MID(" & addr & ",6,3))=""A01""," & _
                   "RIGHT(" & addr & ",2)," & _
                   "RIGHT(" & addr & ",4))"
 
