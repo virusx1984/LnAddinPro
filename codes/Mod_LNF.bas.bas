@@ -272,7 +272,7 @@ Public Function LNF_ExtractNumber(ByVal sourceText As String) As Double
     Next i
     
     If Len(strResult) > 0 Then
-        LNF_ExtractNumber = Val(strResult)
+        LNF_ExtractNumber = val(strResult)
     Else
         LNF_ExtractNumber = 0
     End If

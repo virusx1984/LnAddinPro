@@ -1298,4 +1298,87 @@ ErrHandler:
     Application.Calculation = prevCalc
     Application.ScreenUpdating = True
     MsgBox "Error converting LNF_FT_ formulas: " & Err.Description, vbCritical, "LnAddinPro"
-End Sub
+End Sub
+
+' Purpose: Convert range into a Python list of tuples without headers:
+'          [(val1, val2), (val3, val4)]
+'          Numbers are emitted without quotes; text is quoted and escaped;
+'          empty or error cells become None.
+' @param rng: Source Range
+' @return: String containing Python list of tuples
+Public Function RangeToPythonList(rng As Range) As String
+    Dim dataArr As Variant
+    Dim rowCount As Long, colCount As Long
+    Dim r As Long, c As Long
+    Dim rowLines() As String
+    Dim tupleItems() As String
+    Dim tupleStr As String
+
+    If rng Is Nothing Then
+        RangeToPythonList = "[]"
+        Exit Function
+    End If
+
+    If rng.Cells.CountLarge = 1 Then
+        ReDim dataArr(1 To 1, 1 To 1)
+        dataArr(1, 1) = rng.Value2
+    Else
+        dataArr = rng.Value2
+    End If
+
+    rowCount = UBound(dataArr, 1)
+    colCount = UBound(dataArr, 2)
+
+    If rowCount < 1 Or colCount < 1 Then
+        RangeToPythonList = "[]"
+        Exit Function
+    End If
+
+    ReDim rowLines(1 To rowCount)
+
+    For r = 1 To rowCount
+        ReDim tupleItems(1 To colCount)
+        For c = 1 To colCount
+            tupleItems(c) = FormatPythonLiteral(dataArr(r, c))
+        Next c
+
+        tupleStr = "(" & Join(tupleItems, ", ")
+        If colCount = 1 Then
+            ' Single-element tuple in Python requires a trailing comma
+            tupleStr = tupleStr & ",)"
+        Else
+            tupleStr = tupleStr & ")"
+        End If
+
+        rowLines(r) = "    " & tupleStr
+    Next r
+
+    RangeToPythonList = "[" & vbCrLf & Join(rowLines, "," & vbCrLf) & vbCrLf & "]"
+End Function
+
+' Helper: Convert a single cell value into a Python literal string
+Private Function FormatPythonLiteral(ByVal val As Variant) As String
+    If IsEmpty(val) Or IsNull(val) Or IsError(val) Then
+        FormatPythonLiteral = "None"
+    ElseIf VarType(val) = vbBoolean Then
+        FormatPythonLiteral = IIf(CBool(val), "True", "False")
+    ElseIf IsNumeric(val) Then
+        ' Emit numeric values without quotes, using dot as decimal separator
+        FormatPythonLiteral = Replace(CStr(CDbl(val)), ",", ".")
+    Else
+        ' Emit text values enclosed in double quotes with standard escapes
+        FormatPythonLiteral = """" & EscapePythonString(CStr(val)) & """"
+    End If
+End Function
+
+' Helper: Escape special characters for Python double-quoted string literals
+Private Function EscapePythonString(ByVal s As String) As String
+    Dim temp As String
+    temp = Replace(s, "\", "\\")
+    temp = Replace(temp, """", "\""")
+    temp = Replace(temp, vbCrLf, "\n")
+    temp = Replace(temp, vbCr, "\n")
+    temp = Replace(temp, vbLf, "\n")
+    temp = Replace(temp, vbTab, "\t")
+    EscapePythonString = temp
+End Function
