@@ -1381,4 +1381,43 @@ Private Function EscapePythonString(ByVal s As String) As String
     temp = Replace(temp, vbLf, "\n")
     temp = Replace(temp, vbTab, "\t")
     EscapePythonString = temp
-End Function
+End Function
+
+
+' ==============================================================================
+' Purpose: Sets number format "#,##0.00_-;[Red]-#,##0.00_-;""-""_-;@" on
+'          the currently selected range.
+' ==============================================================================
+Public Sub ApplyAccountingNumberFormat()
+    Const TARGET_FMT As String = "#,##0_-;[Red]-#,##0_-;""-""_-;@"
+    Dim rng As Range
+    Dim area As Range
+    Dim prevCalc As XlCalculation
+
+    If ActiveWorkbook Is Nothing Then Exit Sub
+
+    If TypeName(Selection) <> "Range" Then
+        MsgBox "Please select a range first.", vbExclamation, "LnAddinPro"
+        Exit Sub
+    End If
+
+    Set rng = Selection
+    prevCalc = Application.Calculation
+
+    On Error GoTo ErrHandler
+    Application.ScreenUpdating = False
+    Application.Calculation = xlCalculationManual
+
+    For Each area In rng.Areas
+        area.NumberFormat = TARGET_FMT
+    Next area
+
+    Application.Calculation = prevCalc
+    Application.ScreenUpdating = True
+    Exit Sub
+
+ErrHandler:
+    Application.Calculation = prevCalc
+    Application.ScreenUpdating = True
+    MsgBox "Failed to apply number format: " & Err.Description, vbCritical, "LnAddinPro"
+End Sub

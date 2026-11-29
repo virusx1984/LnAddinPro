@@ -380,4 +380,12 @@ End Sub
 ' ==============================================================================
 Public Sub LNS_MaterializeLNFFormulas(control As IRibbonControl)
     MaterializeLNFFormulasInSelection
+End Sub
+
+' ==============================================================================
+' Purpose: Ribbon entry point to apply accounting/variance number format
+'          ("#,##0.00_-;[Red]-#,##0.00_-;""-""_-;@") to selected cells.
+' ==============================================================================
+Public Sub LNS_FormatAccountingNumber(control As IRibbonControl)
+    ApplyAccountingNumberFormat
 End Sub
