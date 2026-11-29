@@ -125,6 +125,51 @@ Public Sub Register_LNF_Functions()
             "dataCell: The first cell of the data row.", _
             "deductCells: The cells to deduct." _
         )
+        
+    
+    ' --- 8. LNF_FT_SPN ---
+    Application.MacroOptions _
+        Macro:="LNF_FT_SPN", _
+        Description:="Generates a short part number (SPN) formula: 11 chars for OLD format, 8 chars for NEW format.", _
+        category:=categoryName, _
+        ArgumentDescriptions:=Array( _
+            "tgCell: The cell holding the full part number.", _
+            "rowAbs: (Optional) True to freeze the row. Default is False.", _
+            "colAbs: (Optional) True to freeze the column. Default is False." _
+        )
+
+    ' --- 9. LNF_FT_SPN2 ---
+    Application.MacroOptions _
+        Macro:="LNF_FT_SPN2", _
+        Description:="Generates a short part number (SPN2) formula: 12 chars for OLD format, 9 chars for NEW format.", _
+        category:=categoryName, _
+        ArgumentDescriptions:=Array( _
+            "tgCell: The cell holding the full part number.", _
+            "rowAbs: (Optional) True to freeze the row. Default is False.", _
+            "colAbs: (Optional) True to freeze the column. Default is False." _
+        )
+
+    ' --- 10. LNF_FT_SPN3 ---
+    Application.MacroOptions _
+        Macro:="LNF_FT_SPN3", _
+        Description:="Generates a short part number (SPN3) formula: 13 chars for OLD format, 11 chars for NEW format.", _
+        category:=categoryName, _
+        ArgumentDescriptions:=Array( _
+            "tgCell: The cell holding the full part number.", _
+            "rowAbs: (Optional) True to freeze the row. Default is False.", _
+            "colAbs: (Optional) True to freeze the column. Default is False." _
+        )
+
+    ' --- 11. LNF_FT_VER3 ---
+    Application.MacroOptions _
+        Macro:="LNF_FT_VER3", _
+        Description:="Generates a version suffix (VER3) formula: last 2 chars for OLD format, last 4 chars for NEW format.", _
+        category:=categoryName, _
+        ArgumentDescriptions:=Array( _
+            "tgCell: The cell holding the full part number.", _
+            "rowAbs: (Optional) True to freeze the row. Default is False.", _
+            "colAbs: (Optional) True to freeze the column. Default is False." _
+        )
 
     
     ' Optional: Confirmation message for debugging (comment out in production)
@@ -301,9 +346,18 @@ End Function
 ' Purpose: Generate the formula text for the CURRENT cell.
 '
 ' IMPORTANT:
-'   anchorCell is the cell IMMEDIATELY TO THE LEFT of the result area.
-'   The real start column is derived as anchorCell.Column + 1.
-'   The result row is taken from the calling cell (Application.Caller.Row).
+'   anchorCell defines where the RESULT area starts (result start column =
+'   anchorCell.Column + 1). It is used for the COLUMN() check and validation.
+'   dataCell defines the DATA row and the START COLUMN of the cumulative
+'   supply/demand range. The cumulative range therefore runs from
+'   dataCell's column to the caller's column, along dataCell's row.
+'
+' CROSS-SHEET SAFETY:
+'   - All data-sheet references are fully qualified with the data sheet name.
+'   - Deduction addresses are generated with External:=True.
+'   - The cumulative range starts at dataCell's column (dCol), not at the
+'     result-area start column (sCol).
+'   - The result row (previous columns) lives on the caller's sheet.
 '
 ' Usage (enter in G48, drag right):
 '   =LNF_FT_AllocFormula($F$48, $G$45, $F$45)                    ' one deduction
@@ -312,9 +366,8 @@ End Function
 '   =LNF_FT_AllocFormula($F$48, $G$45, $F:$F)                    ' whole column
 '
 ' @param anchorCell   Cell immediately to the LEFT of the result area.
-' @param dataCell     First cell of the data row.
+' @param dataCell     First cell of the data row (defines data row + start col).
 ' @param deductCells  One or more deduction cells / ranges / constants.
-'                     Rendered as SUM($F$45,$F$47,...) when more than one.
 ' @return             Formula text (no leading "="), or "#ERR: ..." string.
 ' ==============================================================================
 Public Function LNF_FT_AllocFormula( _
@@ -324,13 +377,16 @@ Public Function LNF_FT_AllocFormula( _
 ) As String
 
     Dim caller As Range, rng As Range, area As Range
-    Dim tCol As String, sCol As String, prevCol As String
-    Dim tIdx As Long, sIdx As Long, dataRow As Long, resultRow As Long
+    Dim tCol As String, sCol As String, dCol As String, prevCol As String
+    Dim tIdx As Long, sIdx As Long, dIdx As Long
+    Dim dataRow As Long, resultRow As Long
     Dim deductExpr As String, cumSum As String
     Dim i As Long, j As Long
-    Dim item As Variant
     Dim addrList As String
     Dim count As Long
+
+    Dim callerSheet As String
+    Dim dataSheet As String
 
     ' --- Get the calling cell (address only; no circular reference) ---
     On Error Resume Next
@@ -341,14 +397,23 @@ Public Function LNF_FT_AllocFormula( _
         Exit Function
     End If
 
+    ' --- Sheet names, quoted for use in formula text ---
+    callerSheet = "'" & caller.Worksheet.Name & "'!"
+    dataSheet = "'" & dataCell.Worksheet.Name & "'!"
+
     ' --- Geometry ---
+    '     tCol / tIdx / resultRow : caller (result cell)
+    '     sCol / sIdx             : result-area start column (anchor + 1)
+    '     dCol / dIdx / dataRow   : data start column + data row
     tCol = Split(caller.Address(True, False), "$")(0)
     tIdx = caller.Column
     resultRow = caller.Row
 
     sIdx = anchorCell.Column + 1
-    sCol = Split(Cells(1, sIdx).Address(True, False), "$")(0)
+    sCol = Split(anchorCell.Worksheet.Cells(1, sIdx).Address(True, False), "$")(0)
 
+    dIdx = dataCell.Column
+    dCol = Split(dataCell.Worksheet.Cells(1, dIdx).Address(True, False), "$")(0)
     dataRow = dataCell.Row
 
     ' --- Validation ---
@@ -366,6 +431,8 @@ Public Function LNF_FT_AllocFormula( _
     End If
 
     ' --- Build deduction expression from all ParamArray items (inlined) ---
+    '     External:=True ensures cross-sheet references are written as
+    '     'SheetName'!$A$1 instead of a bare $A$1.
     addrList = ""
     count = 0
     For i = LBound(deductCells) To UBound(deductCells)
@@ -374,7 +441,7 @@ Public Function LNF_FT_AllocFormula( _
             For j = 1 To rng.Areas.count
                 Set area = rng.Areas(j)
                 If Len(addrList) > 0 Then addrList = addrList & ","
-                addrList = addrList & area.Address(True, True)
+                addrList = addrList & area.Address(False, True, xlA1, True)
                 count = count + 1
             Next j
         Else
@@ -390,16 +457,197 @@ Public Function LNF_FT_AllocFormula( _
         deductExpr = "SUM(" & addrList & ")"
     End If
 
-    ' --- Cumulative supply ---
-    cumSum = "SUM($" & sCol & dataRow & ":" & tCol & dataRow & ")"
+    ' --- Cumulative supply / demand: runs along the DATA row on the DATA sheet,
+    '     starting at dataCell's column (dCol) and ending at the caller's column
+    '     (tCol). Both endpoints are data-sheet qualified.
+    cumSum = "SUM(" & dataSheet & "$" & dCol & dataRow & ":" & _
+             dataSheet & dCol & dataRow & ")"
 
-    ' --- Previous column letter ---
-    prevCol = Split(Cells(1, tIdx - 1).Address(True, False), "$")(0)
+    ' --- Previous column letter: result row lives on the caller's sheet ---
+    prevCol = Split(caller.Worksheet.Cells(1, tIdx - 1).Address(True, False), "$")(0)
 
     ' --- Assemble ---
-    LNF_FT_AllocFormula = "=MAX(0,IF(COLUMN(" & tCol & dataRow & ")=" & _
-                          "COLUMN($" & sCol & "$" & dataRow & ")," & _
+    '     COLUMN() checks:
+    '       left  = caller's current column
+    '       right = result-area start column (sCol, from anchorCell)
+    LNF_FT_AllocFormula = "=MAX(0,IF(COLUMN(" & callerSheet & tCol & resultRow & ")=" & _
+                          "COLUMN(" & callerSheet & "$" & sCol & "$" & resultRow & ")," & _
                           cumSum & "-" & deductExpr & "," & _
-                          cumSum & "-SUM(" & prevCol & resultRow & ":$" & sCol & resultRow & ")-" & deductExpr & "))"
+                          cumSum & "-SUM(" & callerSheet & prevCol & resultRow & ":" & _
+                          callerSheet & "$" & sCol & resultRow & ")-" & deductExpr & "))"
+
+End Function
+
+' ==============================================================================
+' UDF: LNF_FT_SPN
+' Purpose: Generate the formula text for a SHORT PART NUMBER (SPN).
+'
+' Logic:
+'   - Inspect characters 2, 3 and 4 of the target cell.
+'   - If ALL THREE are digits -> OLD part-number format -> LEFT(tg, 11).
+'   - Otherwise               -> NEW format             -> LEFT(tg, 8).
+'
+' Address control:
+'   - The sheet name is ALWAYS included (External:=True).
+'   - rowAbs / colAbs decide whether the row and/or column are frozen ($).
+'     Defaults are FALSE (relative):
+'       rowAbs = False, colAbs = False  -> 'Sheet'!G56
+'       rowAbs = True,  colAbs = False  -> 'Sheet'!G$56
+'       rowAbs = False, colAbs = True   -> 'Sheet'!$G56
+'       rowAbs = True,  colAbs = True   -> 'Sheet'!$G$56
+'
+' Note:
+'   - Returns FORMULA TEXT starting with "=".
+'   - COUNT(--MID(...,{2,3,4},1)) = 3 means chars 2,3,4 are all digits.
+'     Empty / short strings produce #VALUE! and are NOT counted, so they
+'     fall to the 8-character branch.
+'
+' @param tgCell  The cell holding the full part number.
+' @param rowAbs  Freeze the row?    (default False)
+' @param colAbs  Freeze the column? (default False)
+' @return        Formula text, e.g.
+'                =IF(COUNT(--MID('Data'!G56,{2,3,4},1))=3,LEFT('Data'!G56,11),LEFT('Data'!G56,8))
+' ==============================================================================
+Public Function LNF_FT_SPN( _
+    ByRef tgCell As Range, _
+    Optional ByVal rowAbs As Boolean = False, _
+    Optional ByVal colAbs As Boolean = False _
+) As String
+
+    Dim addr As String
+
+    ' Build the address with the requested row/column freezing.
+    ' External:=True always includes the sheet name ('SheetName'!G56).
+    addr = tgCell.Address(RowAbsolute:=rowAbs, _
+                          ColumnAbsolute:=colAbs, _
+                          ReferenceStyle:=xlA1, _
+                          External:=True)
+
+    ' SPN formula:
+    '   chars 2,3,4 all digits -> OLD format -> first 11 chars
+    '   otherwise               -> NEW format -> first 8 chars
+    LNF_FT_SPN = "=IF(COUNT(--MID(" & addr & ",{2,3,4},1))=3," & _
+                 "LEFT(" & addr & ",11)," & _
+                 "LEFT(" & addr & ",8))"
+
+End Function
+
+
+' ==============================================================================
+' Shared format test:
+'   characters 2,3,4 of tgCell are ALL digits  -> OLD part-number format
+'   otherwise                                   -> NEW part-number format
+'
+' Counts used by each function:
+'   SPN   : OLD = 11 , NEW = 8     (already defined above)
+'   SPN2  : OLD = 12 , NEW = 9
+'   SPN3  : OLD = 13 , NEW = 11
+'   VER3  : OLD = right 2 chars , NEW = right 4 chars
+'
+' All functions:
+'   - always include the sheet name (External:=True)
+'   - rowAbs / colAbs default to FALSE (relative)
+'   - return FORMULA TEXT starting with "="
+' ==============================================================================
+
+
+' ==============================================================================
+' UDF: LNF_FT_SPN2
+' Purpose: Short part number, variant 2.
+'   OLD format (chars 2,3,4 all digits) -> first 12 characters.
+'   NEW format                          -> first  9 characters.
+'
+' @param tgCell  The cell holding the full part number.
+' @param rowAbs  Freeze the row?    (default False)
+' @param colAbs  Freeze the column? (default False)
+' @return        Formula text, e.g.
+'                =IF(COUNT(--MID('Data'!G56,{2,3,4},1))=3,LEFT('Data'!G56,12),LEFT('Data'!G56,9))
+' ==============================================================================
+Public Function LNF_FT_SPN2( _
+    ByRef tgCell As Range, _
+    Optional ByVal rowAbs As Boolean = False, _
+    Optional ByVal colAbs As Boolean = False _
+) As String
+
+    Dim addr As String
+
+    addr = tgCell.Address(RowAbsolute:=rowAbs, _
+                          ColumnAbsolute:=colAbs, _
+                          ReferenceStyle:=xlA1, _
+                          External:=True)
+
+    LNF_FT_SPN2 = "=IF(COUNT(--MID(" & addr & ",{2,3,4},1))=3," & _
+                  "LEFT(" & addr & ",12)," & _
+                  "LEFT(" & addr & ",9))"
+
+End Function
+
+
+' ==============================================================================
+' UDF: LNF_FT_SPN3
+' Purpose: Short part number, variant 3.
+'   OLD format (chars 2,3,4 all digits) -> first 13 characters.
+'   NEW format                          -> first 11 characters.
+'
+' @param tgCell  The cell holding the full part number.
+' @param rowAbs  Freeze the row?    (default False)
+' @param colAbs  Freeze the column? (default False)
+' @return        Formula text, e.g.
+'                =IF(COUNT(--MID('Data'!G56,{2,3,4},1))=3,LEFT('Data'!G56,13),LEFT('Data'!G56,11))
+' ==============================================================================
+Public Function LNF_FT_SPN3( _
+    ByRef tgCell As Range, _
+    Optional ByVal rowAbs As Boolean = False, _
+    Optional ByVal colAbs As Boolean = False _
+) As String
+
+    Dim addr As String
+
+    addr = tgCell.Address(RowAbsolute:=rowAbs, _
+                          ColumnAbsolute:=colAbs, _
+                          ReferenceStyle:=xlA1, _
+                          External:=True)
+
+    LNF_FT_SPN3 = "=IF(COUNT(--MID(" & addr & ",{2,3,4},1))=3," & _
+                  "LEFT(" & addr & ",13)," & _
+                  "LEFT(" & addr & ",11))"
+
+End Function
+
+
+' ==============================================================================
+' UDF: LNF_FT_VER3
+' Purpose: Version suffix, variant 3.
+'   OLD format (chars 2,3,4 all digits) -> RIGHT 2 characters.
+'   NEW format                          -> RIGHT 4 characters.
+'
+' Note:
+'   - Uses RIGHT() instead of LEFT() because this variant takes the
+'     tail of the part number.
+'   - Empty / short strings produce #VALUE! in the MID test and are
+'     NOT counted, so they fall to the NEW (right 4) branch.
+'
+' @param tgCell  The cell holding the full part number.
+' @param rowAbs  Freeze the row?    (default False)
+' @param colAbs  Freeze the column? (default False)
+' @return        Formula text, e.g.
+'                =IF(COUNT(--MID('Data'!G56,{2,3,4},1))=3,RIGHT('Data'!G56,2),RIGHT('Data'!G56,4))
+' ==============================================================================
+Public Function LNF_FT_VER3( _
+    ByRef tgCell As Range, _
+    Optional ByVal rowAbs As Boolean = False, _
+    Optional ByVal colAbs As Boolean = False _
+) As String
+
+    Dim addr As String
+
+    addr = tgCell.Address(RowAbsolute:=rowAbs, _
+                          ColumnAbsolute:=colAbs, _
+                          ReferenceStyle:=xlA1, _
+                          External:=True)
+
+    LNF_FT_VER3 = "=IF(COUNT(--MID(" & addr & ",{2,3,4},1))=3," & _
+                  "RIGHT(" & addr & ",2)," & _
+                  "RIGHT(" & addr & ",4))"
 
 End Function
